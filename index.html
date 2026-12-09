@@ -219,6 +219,27 @@ function polyLine(items,pts,ch,c,a,s,sp){
     }
   }
 }
+function drawFinger(items,x0,y0,x1,y1,w,cH,cM,cD,ns){
+  var dx=x1-x0,dy=y1-y0,len=Math.sqrt(dx*dx+dy*dy);
+  if(len<2)return;
+  var ndx=-dy/len,ndy=dx/len,step=Math.max(CF,1.5);
+  for(var t=0;t<=len;t+=step){
+    var r=t/len,cx=x0+dx*r,cy=y0+dy*r;
+    var tw=w*(1-r*0.25),hw=Math.max(tw/2,0.5);
+    for(var s=-hw;s<=hw;s+=step){
+      var edge=Math.abs(s)/hw;
+      var c=edge<0.35?cH:edge<0.7?cM:cD;
+      items.push({x:cx+ndx*s,y:cy+ndy*s,ch:'\u2593',c:c,a:0.96-edge*0.1,s:step+1,f:1});
+    }
+  }
+  for(var t=0;t<=len;t+=step*2){
+    var r=t/len,hw2=Math.max(w*(1-r*0.25)/2,0.5);
+    var cx=x0+dx*r,cy=y0+dy*r;
+    items.push({x:cx+ndx*hw2,y:cy+ndy*hw2,ch:'\u00B7',c:cD,a:0.35,s:1.5});
+    items.push({x:cx-ndx*hw2,y:cy-ndy*hw2,ch:'\u00B7',c:cD,a:0.35,s:1.5});
+  }
+  if(ns)items.push({x:x1,y:y1,ch:'\u25CB',c:'#FFF8F0',a:0.5,s:ns});
+}
 
 // ==== SHAPE DEFINITIONS ====
 var mandorla=[
@@ -245,7 +266,7 @@ var herDress=[
   [295,652],[298,620],[302,580],[306,540],[308,498],[310,448],
   [310,395],[308,345],[305,300],[300,265]
 ];
-var hisFaceSkin=arcPoly(258,115,54,64,0.22,-0.1,1.6,24);
+var hisFaceSkin=arcPoly(258,115,56,66,0.22,-0.4,1.8,28);
 var herFaceSkin=arcPoly(345,205,46,54,0.35,-1.1,1.3,24);
 var hisHandR=ell(372,218,18,14,0.3,20);
 var hisHandL=ell(338,180,16,12,0.2,20);
@@ -374,6 +395,7 @@ function step2_mandorla(){
   for(var y=25;y<665;y+=C){
     for(var x=55;x<545;x+=C){
       if(!pip(x,y,mandorla))continue;
+      if(pip(x,y,hisHead)||pip(x,y,herHead)||pip(x,y,herArm))continue;
       var sh=Math.sin(x*0.05)*0.08+Math.cos(y*0.04)*0.08;
       items.push({x:x+C/2,y:y+C/2,ch:glyphs[~~(rn()*glyphs.length)],c:golds[~~(rn()*golds.length)],a:Math.max(0.5,Math.min(1,0.65+rn()*0.3+sh)),s:C+1});
     }
@@ -385,7 +407,7 @@ function step2_mandorla(){
       for(var i=0;i<npts;i++){
         var a=i/npts*Math.PI*2+ring*0.5;
         var px=sp.cx+Math.cos(a)*ring,py=sp.cy+Math.sin(a)*ring;
-        if(pip(px,py,mandorla)){
+        if(pip(px,py,mandorla)&&!pip(px,py,hisHead)&&!pip(px,py,herHead)){
           var gc=['@','O','\u25CB','\u25CE','\u2299','\u25C9'];
           items.push({x:px,y:py,ch:gc[~~(rn()*gc.length)],c:golds[~~(rn()*golds.length)],a:0.5+rn()*0.4,s:3+rn()*4});
         }
@@ -399,7 +421,7 @@ function step2_mandorla(){
       for(var i=0;i<npts;i++){
         var a=i/npts*Math.PI*2+ring*0.6;
         var px=cc.cx+Math.cos(a)*ring,py=cc.cy+Math.sin(a)*ring;
-        if(pip(px,py,mandorla))items.push({x:px,y:py,ch:'@',c:golds[~~(rn()*golds.length)],a:0.45+rn()*0.35,s:3+rn()*2});
+        if(pip(px,py,mandorla)&&!pip(px,py,hisHead))items.push({x:px,y:py,ch:'@',c:golds[~~(rn()*golds.length)],a:0.45+rn()*0.35,s:3+rn()*2});
       }
     }
   }
@@ -430,6 +452,7 @@ function step3_hisRobe(){
   for(var y=155;y<655;y+=C){
     for(var x=62;x<345;x+=C){
       if(!pip(x,y,hisRobe))continue;
+      if(pip(x,y,hisHead)||pip(x,y,herHead))continue;
       var bc='gold';
       for(var ci=0;ci<robeBlockCols.length;ci++){
         var col=robeBlockCols[ci];
@@ -485,113 +508,161 @@ function step4_herDress(){
 function step5_skinAndFaces(){
   sd(500);
   var items=[];
-  var sk=['#F4C5A0','#E8B08A','#F0D0B0','#DBA87A','#F5D5B5','#EDCBA8'];
-  var ro=['#E8A090','#DFA098','#D4968C'];
+  var skHi=['#FFF0E0','#F7E5D0','#FFF5E8'];
+  var skLt=['#F7D5B8','#F4C5A0','#EDCBA8','#F0D0B0'];
+  var skMd=['#E8B890','#DBA87A','#D4A078'];
+  var skDk=['#C89868','#B88060','#AA7050'];
+  var rosy=['#E8A090','#DFA098','#D4968C','#E0948A'];
+  var hLt=['#E8C8A0','#DCBC98','#D4B490'];
+  var hMd=['#D0A880','#C49870','#B88A68'];
+  var hDk=['#A87850','#986840','#8A5C38'];
   var dk='#2A1508',dkL='#3B2210';
   var fs=CF+1.5;
-  // Her face skin fill (dense, fine grid)
+  // ==== HER FACE (gradient skin, luminous center) ====
+  var hlx=360,hly=212;
   for(var y=155;y<265;y+=CF){
     for(var x=322;x<400;x+=CF){
       if(!pip(x,y,herFaceSkin))continue;
-      var isRosy=x>356&&y>196&&y<234;
-      var edgeDist=0;
-      for(var pi=0;pi<herFaceSkin.length;pi++){
-        var pj=(pi+1)%herFaceSkin.length;
-        var ex=herFaceSkin[pi][0],ey=herFaceSkin[pi][1];
-        var fx=herFaceSkin[pj][0]-ex,fy=herFaceSkin[pj][1]-ey;
-        var t=Math.max(0,Math.min(1,((x-ex)*fx+(y-ey)*fy)/(fx*fx+fy*fy)));
-        var d=Math.sqrt(Math.pow(x-(ex+fx*t),2)+Math.pow(y-(ey+fy*t),2));
-        if(pi===0||d<edgeDist)edgeDist=d;
-      }
-      var shade=Math.min(1,edgeDist/12);
-      var c=isRosy?ro[~~(rn()*ro.length)]:sk[~~(rn()*sk.length)];
-      items.push({x:x,y:y,ch:'\u2593',c:c,a:0.92+shade*0.08,s:fs,f:1});
+      var hd=Math.sqrt((x-hlx)*(x-hlx)+(y-hly)*(y-hly));
+      var t=Math.min(1,hd/38);
+      if(y>240)t=Math.min(1,t+0.3);
+      var isRosy=x>352&&x<380&&y>196&&y<234;
+      var c;
+      if(isRosy)c=rosy[~~(rn()*rosy.length)];
+      else if(t<0.2)c=skHi[~~(rn()*skHi.length)];
+      else if(t<0.5)c=skLt[~~(rn()*skLt.length)];
+      else if(t<0.75)c=skMd[~~(rn()*skMd.length)];
+      else c=skDk[~~(rn()*skDk.length)];
+      items.push({x:x,y:y,ch:'\u2593',c:c,a:0.95,s:fs,f:1});
     }
   }
-  // Her face contour
-  var fc=[[370,168],[375,175],[379,183],[382,192],[384,200],[385,208],[384,216],[382,222],[379,228],[375,234],[370,240],[365,245],[359,248],[353,249]];
-  polyLine(items,fc,'\u2588',dk,0.65,3,1.5);
-  // Inner contour (softer shadow)
-  var fci=[[368,170],[373,177],[377,185],[380,194],[381,203],[382,210],[381,218],[379,224],[376,230],[373,236],[368,242],[363,246],[357,248]];
-  polyLine(items,fci,'\u2592','#5A3A20',0.35,2.5,2);
-  // Her closed right eye
-  for(var t=0;t<=1;t+=0.035){
+  // Soft outer contour
+  polyLine(items,[[370,168],[375,175],[379,183],[382,192],[384,200],[385,208],[384,216],[382,222],[379,228],[375,234],[370,240],[365,245],[359,248],[353,249]],'\u2588',dk,0.6,3,1.5);
+  polyLine(items,[[368,170],[373,177],[377,185],[380,194],[381,203],[382,210],[381,218],[379,224],[376,230],[373,236],[368,242],[363,246],[357,248]],'\u2592','#5A3A20',0.3,2.5,2);
+  // Right eye (closed, gentle lid arc with lashes)
+  for(var t=0;t<=1;t+=0.03){
     var ex=349+t*26,ey=199-Math.sin(t*Math.PI)*3.5;
-    items.push({x:ex,y:ey,ch:'\u2500',c:dk,a:0.95,s:4});
-    if(t>0.06&&t<0.94&&~~(t*12)%2===0)items.push({x:ex,y:ey+2.5,ch:'|',c:dk,a:0.6,s:2.5});
+    items.push({x:ex,y:ey,ch:'\u2500',c:'#4A3020',a:0.9,s:3.5});
+    if(t>0.05&&t<0.95&&~~(t*14)%2===0){
+      var la=-0.4+t*0.3;
+      items.push({x:ex+Math.cos(la)*1.2,y:ey+Math.sin(la)*2.5+1,ch:'|',c:dk,a:0.55,s:2});
+    }
   }
-  // Her left eye (mostly hidden, slight suggestion)
-  for(var t=0;t<=1;t+=0.06){
-    var ex=338+t*14,ey=196-Math.sin(t*Math.PI)*2;
-    items.push({x:ex,y:ey,ch:'\u2500',c:dkL,a:0.4,s:3});
-  }
-  // Her eyebrows
-  for(var t=0;t<=1;t+=0.045){
-    items.push({x:347+t*30,y:191-Math.sin(t*Math.PI)*2.5,ch:'\u2500',c:'#4A3015',a:0.6,s:3});
-  }
-  for(var t=0;t<=1;t+=0.07){
-    items.push({x:336+t*14,y:189-Math.sin(t*Math.PI)*1.5,ch:'\u2500',c:'#4A3015',a:0.35,s:2.5});
-  }
-  // Her nose bridge and tip
+  for(var t=0;t<=1;t+=0.05)
+    items.push({x:350+t*24,y:196-Math.sin(t*Math.PI)*2,ch:'\u2500',c:'#C09878',a:0.35,s:2});
+  // Left eye (partially visible, softer)
   for(var t=0;t<=1;t+=0.04){
-    var ny=193+t*24,nx=379+Math.sin(t*0.8)*4.5-t*1.5;
-    items.push({x:nx,y:ny,ch:'|',c:'#D0A080',a:0.5,s:3});
+    var ex=336+t*16,ey=196-Math.sin(t*Math.PI)*2.5;
+    items.push({x:ex,y:ey,ch:'\u2500',c:'#4A3020',a:0.6,s:3});
+    if(t>0.1&&t<0.9&&~~(t*8)%2===0)
+      items.push({x:ex,y:ey+1.5,ch:'|',c:dk,a:0.35,s:1.8});
   }
-  for(var t=0;t<=1;t+=0.12){
-    items.push({x:382-t*4,y:218+t*3,ch:'\u00B7',c:'#C09070',a:0.5,s:3});
-  }
-  // Her lips
+  // Eyebrows (soft arcs)
+  for(var t=0;t<=1;t+=0.04)
+    items.push({x:347+t*30,y:191-Math.sin(t*Math.PI)*2.8,ch:'\u2500',c:'#5A3818',a:0.5,s:2.8});
+  for(var t=0;t<=1;t+=0.06)
+    items.push({x:335+t*15,y:189-Math.sin(t*Math.PI)*1.5,ch:'\u2500',c:'#5A3818',a:0.3,s:2.5});
+  // Nose bridge with shadow side
   for(var t=0;t<=1;t+=0.035){
-    var dip=Math.abs(t-0.5)<0.12?1.2:0;
-    items.push({x:354+t*22,y:227-Math.sin(t*Math.PI)*1.8-dip,ch:'\u223C',c:'#C0392B',a:0.92,s:4});
+    var ny=193+t*24,nx=379+Math.sin(t*0.8)*5-t*2;
+    items.push({x:nx,y:ny,ch:'|',c:'#D0A080',a:0.3+t*0.3,s:3});
+    items.push({x:nx+1.8,y:ny,ch:'\u2592',c:'#C09070',a:0.2+t*0.15,s:2});
   }
-  for(var t=0;t<=1;t+=0.04){
-    items.push({x:356+t*18,y:231+Math.sin(t*Math.PI)*2.2,ch:'\u223C',c:'#D94040',a:0.88,s:3.5});
+  for(var t=0;t<=1;t+=0.1)
+    items.push({x:382-t*5,y:218+t*3,ch:'\u00B7',c:'#C09070',a:0.45,s:2.5});
+  // Lips (slightly parted, red)
+  for(var t=0;t<=1;t+=0.03){
+    var dip=Math.abs(t-0.5)<0.12?1.5:0;
+    items.push({x:354+t*22,y:226.5-Math.sin(t*Math.PI)*2-dip,ch:'\u223C',c:'#C03028',a:0.95,s:4});
   }
-  // His visible face (narrow crescent)
-  for(var y=92;y<155;y+=CF){
-    for(var x=288;x<320;x+=CF){
+  for(var t=0.15;t<=0.85;t+=0.04)
+    items.push({x:356+t*18,y:228.5,ch:'\u2500',c:'#8A2020',a:0.35,s:2});
+  for(var t=0;t<=1;t+=0.035)
+    items.push({x:356+t*18,y:231+Math.sin(t*Math.PI)*2.5,ch:'\u223C',c:'#D04038',a:0.9,s:3.5});
+  // Chin highlight
+  for(var t=0;t<=1;t+=0.08)
+    items.push({x:362+t*10,y:238+t*4,ch:'\u00B7',c:'#F0D0B0',a:0.45,s:2.5});
+  // ==== HIS FACE (profile, warmer tones) ====
+  var hhlx=298,hhly=120;
+  for(var y=82;y<158;y+=CF){
+    for(var x=276;x<324;x+=CF){
       if(!pip(x,y,hisFaceSkin))continue;
-      var d=Math.sqrt(Math.pow(x-258,2)*0.6+Math.pow(y-115,2));
-      if(d>40||x<290||y<98)continue;
-      items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.95,s:fs,f:1});
+      var d=Math.sqrt(Math.pow(x-258,2)*0.55+Math.pow(y-115,2));
+      if(d>44||x<280)continue;
+      var hd=Math.sqrt((x-hhlx)*(x-hhlx)+(y-hhly)*(y-hhly));
+      var ht=Math.min(1,hd/32);
+      var c=ht<0.3?hLt[~~(rn()*hLt.length)]:ht<0.65?hMd[~~(rn()*hMd.length)]:hDk[~~(rn()*hDk.length)];
+      items.push({x:x,y:y,ch:'\u2593',c:c,a:0.94,s:fs,f:1});
     }
   }
-  // His jaw line
-  polyLine(items,[[312,124],[309,130],[305,137],[301,143],[296,148]],'\u2500',dkL,0.5,3,2);
-  // His right hand on her cheek (with finger gaps)
-  for(var y=203;y<240;y+=CF){
-    for(var x=352;x<395;x+=CF){
-      if(pip(x,y,hisHandR))
-        items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.96,s:fs,f:1});
+  // His jaw/chin contour
+  polyLine(items,[[316,118],[314,125],[311,132],[307,138],[302,144],[296,149],[291,153]],'\u2500',dkL,0.55,3,1.8);
+  // His ear
+  for(var a=0;a<Math.PI;a+=0.12){
+    items.push({x:314+Math.cos(a)*6,y:118+Math.sin(a)*10,ch:'\u25CB',c:'#D0A078',a:0.5,s:2.5});
+  }
+  items.push({x:315,y:118,ch:'\u25CF',c:'#B08060',a:0.4,s:3});
+  // His eye (downward, partially visible)
+  for(var t=0;t<=1;t+=0.06)
+    items.push({x:290+t*14,y:112-Math.sin(t*Math.PI)*1.5,ch:'\u2500',c:dkL,a:0.5,s:2.5});
+  // His brow ridge
+  for(var t=0;t<=1;t+=0.06)
+    items.push({x:288+t*18,y:107-Math.sin(t*Math.PI)*2.2,ch:'\u2500',c:'#5A3818',a:0.4,s:2.5});
+  // His nose hint
+  for(var t=0;t<=1;t+=0.08)
+    items.push({x:286+t*4,y:116+t*8,ch:'|',c:'#C49870',a:0.35,s:2.5});
+  // ==== HIS LEFT HAND ON HER CHEEK (fingers spread) ====
+  var fH='#F0E0C8',fM='#E0B890',fD='#C09060';
+  drawFinger(items,380,200,393,210,6,fH,fM,fD,2.5);
+  drawFinger(items,376,204,393,226,6.5,fH,fM,fD,2.5);
+  drawFinger(items,372,207,389,230,6.5,fH,fM,fD,2.5);
+  drawFinger(items,368,210,383,233,6,fH,fM,fD,2);
+  drawFinger(items,364,213,377,230,5.5,fH,fM,fD,2);
+  for(var y=198;y<216;y+=CF){
+    for(var x=360;x<382;x+=CF){
+      var d=Math.sqrt((x-372)*(x-372)+(y-208)*(y-208));
+      if(d<13)items.push({x:x,y:y,ch:'\u2593',c:d<6?fH:d<10?fM:fD,a:0.94,s:fs,f:1});
     }
   }
-  var fgaps=[[358,207,382,217],[356,212,380,222],[354,217,378,227],[352,222,376,232]];
-  for(var fi=0;fi<fgaps.length;fi++){
-    var g=fgaps[fi];
-    polyLine(items,[[g[0],g[1]],[g[2],g[3]]],'\u2500','#B08060',0.55,2,1.5);
-  }
-  // His left hand on her head (with finger gaps)
-  for(var y=166;y<196;y+=CF){
-    for(var x=320;x<358;x+=CF){
-      if(pip(x,y,hisHandL))
-        items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.96,s:fs,f:1});
+  // Knuckle hints
+  var kn=[[376,206],[372,209],[368,212],[364,214]];
+  for(var ki=0;ki<kn.length;ki++)
+    items.push({x:kn[ki][0],y:kn[ki][1],ch:'\u00B7',c:fD,a:0.4,s:2});
+  // ==== HIS RIGHT HAND AT HER JAW ====
+  drawFinger(items,348,228,364,248,5.5,fH,fM,fD,2);
+  drawFinger(items,344,231,360,252,5.5,fH,fM,fD,2);
+  drawFinger(items,340,233,354,251,5,fH,fM,fD,2);
+  for(var y=224;y<236;y+=CF){
+    for(var x=336;x<354;x+=CF){
+      var d=Math.sqrt((x-346)*(x-346)+(y-230)*(y-230));
+      if(d<10)items.push({x:x,y:y,ch:'\u2593',c:d<5?fH:fM,a:0.93,s:fs,f:1});
     }
   }
-  polyLine(items,[[326,172],[348,183]],'\u2500','#B08060',0.5,2,1.5);
-  polyLine(items,[[324,177],[346,188]],'\u2500','#B08060',0.45,2,1.5);
-  // Her arm reaching up to his neck
-  for(var y=148;y<268;y+=CF){
-    for(var x=292;x<356;x+=CF){
-      if(pip(x,y,herArm))
-        items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.95,s:fs,f:1});
+  // ==== HER RIGHT HAND AT HIS NECK ====
+  var hfH='#FFF5E8',hfM='#F0D0B0',hfD='#D4A078';
+  drawFinger(items,302,156,314,142,4.5,hfH,hfM,hfD,2);
+  drawFinger(items,306,158,318,145,4.5,hfH,hfM,hfD,2);
+  drawFinger(items,310,160,322,148,4,hfH,hfM,hfD,1.8);
+  drawFinger(items,313,162,324,153,3.5,hfH,hfM,hfD,1.5);
+  // Her arm
+  for(var y=155;y<268;y+=CF){
+    for(var x=292;x<348;x+=CF){
+      if(!pip(x,y,herArm)){continue;}
+      var at=Math.min(1,(y-155)/80);
+      items.push({x:x,y:y,ch:'\u2593',c:at<0.3?hfM:at<0.7?skLt[~~(rn()*skLt.length)]:skMd[~~(rn()*skMd.length)],a:0.94,s:fs,f:1});
     }
   }
-  // His neck
+  // ==== HER LEFT HAND ON HIS HAND ====
+  drawFinger(items,368,218,377,228,4,hfH,hfM,hfD,1.8);
+  drawFinger(items,365,220,374,231,4,hfH,hfM,hfD,1.8);
+  drawFinger(items,362,222,370,232,3.5,hfH,hfM,hfD,1.5);
+  // ==== HIS NECK ====
   for(var y=148;y<175;y+=CF){
-    for(var x=250;x<288;x+=CF){
-      if(Math.abs(x-268)<16)
-        items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.92,s:fs,f:1});
+    for(var x=250;x<290;x+=CF){
+      if(Math.abs(x-268)<16){
+        var nt=(y-148)/27;
+        items.push({x:x,y:y,ch:'\u2593',c:nt<0.3?hLt[~~(rn()*hLt.length)]:hMd[~~(rn()*hMd.length)],a:0.92,s:fs,f:1});
+      }
     }
   }
   return items;
@@ -601,31 +672,33 @@ function step5_skinAndFaces(){
 function step6_hairAndDetails(){
   sd(600);
   var items=[];
-  var darkH=['#1A0F06','#2C1A0E','#3B2210','#0D0805','#241508','#140A02'];
+  var darkH=['#111111','#1A1A1A','#0D0D0D','#191919','#141414','#0A0A0A','#1E1E1E'];
+  var curlGl=['@','%','&','8','\u2588','\u2593','\u2592'];
   var ivy=['#2D6A2D','#3A8C3A','#1E5E1E','#4A9E4A','#2F7A2F'];
   var auburn=['#8B5E3C','#A0724C','#6D4830','#7A5235','#9B6842'];
   var goldH=['#C5A228','#D4AF37','#B8941F','#DAB94E'];
   var blueF=['#3498DB','#2980B9','#6C5CE7','#A29BFE'];
   var whiteF=['#FFFFFF','#F0E6D4','#E8DCC8','#FFFAF0'];
-  // His dark hair (very dense)
-  for(var y=42;y<168;y+=C){
-    for(var x=192;x<328;x+=C){
+  // His BLACK curly hair (dense mass, finer grid)
+  var hC=isMobile?2.5:2;
+  for(var y=38;y<172;y+=hC){
+    for(var x=188;x<332;x+=hC){
       if(!pip(x,y,hisHair))continue;
-      var isIvy=rn()<0.14;
+      var isIvy=rn()<0.12;
       if(isIvy){
-        items.push({x:x+C/2,y:y+C/2,ch:'\u2663',c:ivy[~~(rn()*ivy.length)],a:0.88,s:C+2});
+        items.push({x:x+hC/2,y:y+hC/2,ch:'\u2663',c:ivy[~~(rn()*ivy.length)],a:0.92,s:hC+2.5});
       }else{
-        items.push({x:x+C/2,y:y+C/2,ch:rn()<0.5?'~':'\u2248',c:darkH[~~(rn()*darkH.length)],a:0.96,s:C+2});
+        items.push({x:x+hC/2,y:y+hC/2,ch:curlGl[~~(rn()*curlGl.length)],c:darkH[~~(rn()*darkH.length)],a:0.97,s:hC+2});
       }
     }
   }
-  // Prominent ivy wreath around his head
-  for(var a=-2.9;a<-0.1;a+=0.04){
-    var r=64+rn()*12;
+  // Prominent ivy wreath crown
+  for(var a=-3.0;a<0.0;a+=0.03){
+    var r=62+rn()*14;
     var co=Math.cos(0.22),si=Math.sin(0.22);
     var px=258+Math.cos(a)*r*co-Math.sin(a)*r*1.1*si;
     var py=115+Math.cos(a)*r*si+Math.sin(a)*r*1.1*co;
-    if(rn()<0.5)items.push({x:px,y:py,ch:'\u2663',c:ivy[~~(rn()*ivy.length)],a:0.92,s:4+rn()*4});
+    if(rn()<0.55)items.push({x:px,y:py,ch:'\u2663',c:ivy[~~(rn()*ivy.length)],a:0.94,s:4+rn()*5});
   }
   // Her hair: auburn flowing down (dense)
   for(var y=158;y<445;y+=C){
@@ -642,15 +715,15 @@ function step6_hairAndDetails(){
       items.push({x:x+C/2,y:y+C/2,ch:'~',c:rn()<0.2?goldH[~~(rn()*goldH.length)]:auburn[~~(rn()*auburn.length)],a:0.88,s:C+1});
     }
   }
-  // Flowers in her hair (more prominent)
-  for(var fi=0;fi<28;fi++){
-    var fa=-1.5+rn()*3.0,fr=18+rn()*45;
+  // Flowers in her hair (blue and purple)
+  for(var fi=0;fi<35;fi++){
+    var fa=-1.5+rn()*3.0,fr=18+rn()*48;
     var fx=378+Math.cos(fa)*fr*(0.3+rn()*0.4);
-    var fy=200+fr*(0.7+rn()*0.4);
-    if(fy<168||fy>390)continue;
-    var isBlue=rn()<0.6;
+    var fy=195+fr*(0.7+rn()*0.4);
+    if(fy<165||fy>395)continue;
+    var isBlue=rn()<0.55;
     items.push({x:fx,y:fy,ch:isBlue?'\u273F':'*',
-      c:isBlue?blueF[~~(rn()*blueF.length)]:whiteF[~~(rn()*whiteF.length)],a:0.92,s:5+rn()*3});
+      c:isBlue?blueF[~~(rn()*blueF.length)]:whiteF[~~(rn()*whiteF.length)],a:0.92,s:5+rn()*4});
   }
   // Shoulder decoration
   var sd2=[{x:368,y:255},{x:376,y:262},{x:355,y:270},{x:382,y:275},{x:362,y:282},{x:345,y:265},{x:390,y:272}];
@@ -675,19 +748,29 @@ function step7_meadowAndShimmer(){
   for(var x=0;x<PW;x+=2){
     items.push({x:x,y:meadowTop,ch:'\u2500',c:'#3A2816',a:0.7,s:3});
   }
-  // Her feet peeking from under the dress
-  for(var y=meadowTop-6;y<meadowTop+6;y+=CF){
-    for(var x=316;x<336;x+=CF){
-      items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.88,s:CF+1,f:1});
+  // Her bare feet curling over the cliff edge (bottom right)
+  for(var y=meadowTop-8;y<meadowTop+8;y+=CF){
+    for(var x=410;x<438;x+=CF){
+      items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.88,s:CF+1.5,f:1});
     }
-    for(var x=342;x<358;x+=CF){
-      items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.86,s:CF+1,f:1});
+    for(var x=442;x<466;x+=CF){
+      items.push({x:x,y:y,ch:'\u2593',c:sk[~~(rn()*sk.length)],a:0.86,s:CF+1.5,f:1});
     }
   }
-  // Toe hints
-  for(var i=0;i<4;i++){
-    items.push({x:318+i*4,y:meadowTop+5,ch:'\u00B7',c:'#DBA87A',a:0.65,s:2.5});
-    items.push({x:344+i*3.5,y:meadowTop+4,ch:'\u00B7',c:'#DBA87A',a:0.6,s:2.5});
+  // Toes
+  for(var i=0;i<5;i++){
+    items.push({x:412+i*5,y:meadowTop+6,ch:'\u00B7',c:'#DBA87A',a:0.7,s:2.5});
+    items.push({x:444+i*4,y:meadowTop+5,ch:'\u00B7',c:'#DBA87A',a:0.65,s:2.5});
+  }
+  // Gold vine tendrils trailing down from cliff
+  var vineGl=['\u2663','\u273F','\u00B7','+'];
+  var vineC=['#C5A228','#D4AF37','#8B6914','#3A8C3A'];
+  for(var v=0;v<12;v++){
+    var vx=420+rn()*50,vy0=meadowTop+2;
+    for(var vt=0;vt<8;vt++){
+      vx+=rn()*6-3;vy0+=3+rn()*4;
+      items.push({x:vx,y:vy0,ch:vineGl[~~(rn()*vineGl.length)],c:vineC[~~(rn()*vineC.length)],a:0.5+rn()*0.3,s:3+rn()*2});
+    }
   }
   // Dense flower meadow
   var cM=isMobile?5:4;
@@ -717,6 +800,7 @@ function step7_meadowAndShimmer(){
     var sx=60+rn()*480,sy=40+rn()*620;
     if(!pip(sx,sy,mandorla))continue;
     if(pip(sx,sy,hisRobe)||pip(sx,sy,herDress))continue;
+    if(pip(sx,sy,hisHead)||pip(sx,sy,herHead))continue;
     items.push({x:sx,y:sy,ch:'\u2727',c:'#FFD700',a:0.3+rn()*0.5,s:3+rn()*5});
   }
   return items;
@@ -836,6 +920,7 @@ function startShimmer(){
       if(alpha<0.05)continue;
       var x=cx+Math.cos(p.ang+t*p.speed)*rx*p.dist;
       var y=cy+Math.sin(p.ang+t*p.speed)*ry*p.dist;
+      if(pip(x,y,hisHead)||pip(x,y,herHead))continue;
       ctx.font=p.size+'px serif';ctx.fillStyle=golds[p.ci];ctx.globalAlpha=alpha;
       ctx.fillText(glyphs[p.gi],x,y);
     }
