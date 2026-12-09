@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>The Kiss, in Code</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#faf6f0;--panel-bg:#fefdfb;--panel-border:#e8e0d4;--panel-text:#3b3226;
+  --panel-kw:#8b5cf6;--panel-str:#059669;--panel-num:#d97706;--panel-fn:#2563eb;
+  --panel-comment:#9ca3af;--panel-label:#6d5a3a;--panel-label-bg:#f5eed8;
+  --ctrl-bg:rgba(250,246,240,0.92);--ctrl-text:#3b3226;--ctrl-border:#d6cfc2;
+  --ctrl-hover:#ede7db;--overlay-bg:rgba(250,246,240,0.97);--overlay-text:#3b3226;
+  --overlay-sub:#8b7d6b;
+}
+html.dark{
+  --bg:#0f0e0d;--panel-bg:#1a1917;--panel-border:#2e2c28;--panel-text:#d4cfc5;
+  --panel-kw:#a78bfa;--panel-str:#34d399;--panel-num:#fbbf24;--panel-fn:#60a5fa;
+  --panel-comment:#6b7280;--panel-label:#c4a862;--panel-label-bg:#2a2518;
+  --ctrl-bg:rgba(15,14,13,0.92);--ctrl-text:#d4cfc5;--ctrl-border:#3e3b35;
+  --ctrl-hover:#2a2825;--overlay-bg:rgba(15,14,13,0.97);--overlay-text:#e8e0d0;
+  --overlay-sub:#9a8e7a;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:system-ui,-apple-system,sans-serif;transition:background .3s}
+#app{width:100%;height:100%;display:flex;flex-direction:column;
+  padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0);
+  padding-left:env(safe-area-inset-left,0);padding-right:env(safe-area-inset-right,0);
+}
+#canvas-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+canvas{display:block}
+#code-panel{
+  height:30vh;min-height:120px;max-height:35vh;
+  background:var(--panel-bg);border-top:1px solid var(--panel-border);
+  display:flex;flex-direction:column;overflow:hidden;transition:background .3s,border-color .3s;
+}
+#step-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:6px 12px;background:var(--panel-label-bg);border-bottom:1px solid var(--panel-border);
+  flex-shrink:0;transition:background .3s,color .3s,border-color .3s;
+}
+#step-label{padding:0;font-size:12px;font-weight:600;color:var(--panel-label);background:none;border:none;flex-shrink:0;transition:color .3s;letter-spacing:0.02em}
+#song-title{font-size:10px;color:var(--panel-label);opacity:0.6;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .3s;min-width:0}
+#code-scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px 12px;scrollbar-width:thin;scrollbar-color:var(--panel-border) transparent}
+#code-output{
+  font-family:'SF Mono','Cascadia Code','Fira Code','Consolas',monospace;
+  font-size:12px;line-height:1.5;color:var(--panel-text);white-space:pre-wrap;
+  word-break:break-all;tab-size:2;transition:color .3s;
+}
+#credits{flex-shrink:0;padding:6px 12px;text-align:center;font-size:10px;line-height:1.5;color:var(--panel-label);opacity:0.7;background:var(--panel-bg);border-top:1px solid var(--panel-border);transition:background .3s,color .3s,border-color .3s;letter-spacing:0.01em}
+#controls{position:fixed;top:12px;right:12px;display:flex;gap:6px;z-index:100;padding-right:env(safe-area-inset-right,0);padding-top:env(safe-area-inset-top,0)}
+#controls button{
+  width:44px;height:44px;border-radius:10px;border:1px solid var(--ctrl-border);
+  background:var(--ctrl-bg);color:var(--ctrl-text);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;transition:background .2s,border-color .2s,color .3s;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+#controls button:hover{background:var(--ctrl-hover)}
+#overlay{
+  position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  background:var(--overlay-bg);cursor:pointer;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  transition:opacity 0.6s;
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0);
+}
+#overlay.fade-out{opacity:0;pointer-events:none}
+#overlay .title{font-size:clamp(20px,5vw,36px);font-weight:300;color:var(--overlay-text);margin-bottom:8px;text-align:center;letter-spacing:0.04em}
+#overlay .sub{font-size:clamp(13px,3vw,16px);color:var(--overlay-sub);margin-bottom:32px;text-align:center}
+#overlay .cta{font-size:clamp(14px,3.5vw,18px);color:#b8941f;animation:pulse 2s ease-in-out infinite;letter-spacing:0.06em}
+@keyframes pulse{0%,100%{opacity:0.6}50%{opacity:1}}
+#yt-player{position:fixed;top:-200px;left:-200px;width:1px;height:1px;pointer-events:none}
+@media(max-height:500px) and (orientation:landscape){#code-panel{height:35vh;min-height:100px}}
+@media(min-width:1024px){#code-panel{max-height:30vh}#code-output{font-size:13px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="canvas-wrap"><canvas id="c"></canvas></div>
+  <div id="code-panel">
+    <div id="step-bar">
+      <div id="step-label">Waiting to begin...</div>
+      <div id="song-title">Please, Please, Please Let Me Get What I Want - The Dream Academy</div>
+    </div>
+    <div id="code-scroll"><pre id="code-output"></pre></div>
+  </div>
+  <div id="credits">After <em>The Kiss (Der Kuss)</em> by Gustav Klimt, 1907-1908. Oil and gold leaf on canvas, Belvedere, Vienna.<br>Music: Please, Please, Please, Let Me Get What I Want by The Dream Academy. Recreated in code by Jasmine Awatramani and Grok.</div>
+</div>
+<div id="controls">
+  <button id="btn-theme" aria-label="Toggle theme" title="Toggle light/dark mode">&#9788;</button>
+  <button id="btn-play" aria-label="Play or pause music" title="Play/Pause">&#9654;</button>
+  <button id="btn-restart" aria-label="Restart music" title="Restart">&#8634;</button>
+</div>
+<div id="overlay">
+  <div class="title">The Kiss, in Code</div>
+  <div class="sub">after Gustav Klimt</div>
+  <div class="cta">tap anywhere to begin</div>
+</div>
+<div id="yt-player"></div>
+
+<script>
+(function(){
+"use strict";
+
+var THEME_KEY = 'thekiss-theme';
+function getStoredTheme(){ return localStorage.getItem(THEME_KEY) }
+function setTheme(dark){
+  if(dark) document.documentElement.classList.add('dark');
+  else document.documentElement.classList.remove('dark');
+  localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
+  btnTheme.textContent = dark ? '\u263E' : '\u263C';
+}
+var stored = getStoredTheme();
+var isDark = stored === 'dark';
+if(isDark) document.documentElement.classList.add('dark');
+var btnTheme = document.getElementById('btn-theme');
+btnTheme.textContent = isDark ? '\u263E' : '\u263C';
+btnTheme.addEventListener('click', function(){ isDark = !isDark; setTheme(isDark); });
+
+var canvas = document.getElementById('c');
+var ctx = canvas.getContext('2d');
+var wrap = document.getElementById('canvas-wrap');
+var codeOutput = document.getElementById('code-output');
+var codeScroll = document.getElementById('code-scroll');
+var stepLabel = document.getElementById('step-label');
+var overlay = document.getElementById('overlay');
+var btnPlay = document.getElementById('btn-play');
+var btnRestart = document.getElementById('btn-restart');
+
+var PW = 600, PH = 800;
+var scale = 1, dpr = 1;
+var paintingDone = false, shimmerRAF = 0, currentStepData = null;
+var offscreenCache = null;
+
+function resizeCanvas(){
+  dpr = window.devicePixelRatio || 1;
+  var wW = wrap.clientWidth, wH = wrap.clientHeight;
+  var aspect = PW / PH;
+  var fW, fH;
+  if(wW / wH > aspect){ fH = wH; fW = fH * aspect; }
+  else { fW = wW; fH = fW / aspect; }
+  fW = Math.floor(fW); fH = Math.floor(fH);
+  scale = fW / PW;
+  canvas.style.width = fW + 'px';
+  canvas.style.height = fH + 'px';
+  canvas.width = Math.floor(fW * dpr);
+  canvas.height = Math.floor(fH * dpr);
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+  offscreenCache = null;
+}
+
+var resizeTimer = 0;
+function onResize(){
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(function(){
+    resizeCanvas();
+    if(paintingDone){ cancelAnimationFrame(shimmerRAF); runAllInstant(); cacheCanvas(); startShimmer(); }
+    else if(currentStepData){ cancelAnimationFrame(shimmerRAF); replayToStep(); }
+  }, 150);
+}
+window.addEventListener('resize', onResize);
+resizeCanvas();
+
+var ytPlayer = null, ytReady = false, musicPlaying = false, ytFailed = false;
+window.onYouTubeIframeAPIReady = function(){
+  try { ytPlayer = new YT.Player('yt-player', {
+    height:'1',width:'1',videoId:'En1IgPz1jfk',
+    playerVars:{autoplay:0,controls:0,disablekb:1,fs:0,modestbranding:1,rel:0,showinfo:0,playsinline:1},
+    events:{onReady:function(){ ytReady=true; },onError:function(){ ytFailed=true; }}
+  }); } catch(e){ ytFailed=true; }
+};
+var tag = document.createElement('script');
+tag.src = 'https://www.youtube.com/iframe_api';
+tag.onerror = function(){ ytFailed = true; };
+document.head.appendChild(tag);
+
+function tryPlayMusic(){ if(ytFailed||!ytReady||!ytPlayer)return; try{ytPlayer.seekTo(0,true);ytPlayer.playVideo();musicPlaying=true;updatePlayBtn();}catch(e){} }
+function toggleMusic(){ if(!ytReady||!ytPlayer||ytFailed)return; try{if(musicPlaying){ytPlayer.pauseVideo();musicPlaying=false;}else{ytPlayer.playVideo();musicPlaying=true;}updatePlayBtn();}catch(e){} }
+function restartMusic(){ if(!ytReady||!ytPlayer||ytFailed)return; try{ytPlayer.seekTo(0,true);ytPlayer.playVideo();musicPlaying=true;updatePlayBtn();}catch(e){} }
+function updatePlayBtn(){ btnPlay.innerHTML = musicPlaying ? '&#10074;&#10074;' : '&#9654;'; }
+btnPlay.addEventListener('click', toggleMusic);
+btnRestart.addEventListener('click', restartMusic);
+
+// ---- Seeded PRNG ----
+var _s = 1;
+function sd(v){ _s = v; }
+function rn(){ _s = (_s * 16807) % 2147483647; return (_s - 1) / 2147483646; }
+
+// ---- Point in Polygon ----
+function pip(x, y, p){
+  var c = false, n = p.length;
+  for(var i = 0, j = n - 1; i < n; j = i++){
+    if((p[i][1] > y) !== (p[j][1] > y) &&
+       x < (p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0]) c = !c;
+  }
+  return c;
+}
+
+// ---- Rotated Ellipse Points ----
+function ell(cx, cy, rx, ry, rot, n){
+  var pts=[], co=Math.cos(rot), si=Math.sin(rot);
+  for(var i=0;i<n;i++){
+    var a=i/n*Math.PI*2, ex=Math.cos(a)*rx, ey=Math.sin(a)*ry;
+    pts.push([cx+ex*co-ey*si, cy+ex*si+ey*co]);
+  }
+  return pts;
+}
+
+// ---- Partial ellipse arc (for clipping parts of head) ----
+function arcPoly(cx,cy,rx,ry,rot,a0,a1,n){
+  var pts=[[cx,cy]], co=Math.cos(rot), si=Math.sin(rot);
+  for(var i=0;i<=n;i++){
+    var a=a0+(a1-a0)*i/n, ex=Math.cos(a)*rx, ey=Math.sin(a)*ry;
+    pts.push([cx+ex*co-ey*si, cy+ex*si+ey*co]);
+  }
+  return pts;
+}
+
+// ==== SHAPE DEFINITIONS ====
+// Coordinates mapped from Klimt's reference in PW x PH (600 x 800) space
+
+// Mandorla: the golden arch aura enclosing the couple
+var mandorla = [
+  [300,28],[335,27],[370,30],[402,40],[430,56],[455,78],[477,105],
+  [496,138],[512,176],[525,220],[534,268],[540,320],[543,355],
+  [540,395],[534,435],[525,475],[512,510],[496,542],[477,570],
+  [458,595],[438,616],[418,633],[398,646],[375,655],[350,660],[300,662],
+  [250,660],[225,655],[202,646],[182,633],[162,616],[142,595],
+  [123,570],[104,542],[88,510],[75,475],[66,435],[60,395],
+  [57,355],[60,320],[66,268],[75,220],[88,176],[104,138],
+  [123,105],[145,78],[170,56],[198,40],[230,30],[265,27]
+];
+
+// His head: tilted oval, upper-left area
+var hisHead = ell(258, 115, 58, 68, 0.22, 48);
+
+// Her head: tilted right, below and right of his
+var herHead = ell(345, 205, 50, 58, 0.35, 48);
+
+// His robe: fills the entire LEFT half of the couple from shoulders to knees
+var hisRobe = [
+  [160,158],[258,148],[305,152],[318,165],[325,195],[332,245],[338,310],
+  [340,380],[340,445],[338,510],[332,565],[325,610],[318,648],
+  [158,650],[125,625],[100,585],[85,538],[74,480],[68,415],
+  [66,355],[68,300],[74,250],[85,210],[105,178]
+];
+
+// Her dress: fills the RIGHT half from her shoulders to knees
+var herDress = [
+  [295,235],[348,225],[395,228],[435,240],[462,262],[482,298],
+  [500,348],[512,405],[516,460],[514,515],[506,560],[494,600],[480,632],[468,650],
+  [295,652],[298,620],[302,580],[306,540],[308,498],[310,448],
+  [310,395],[308,345],[305,300],[300,265]
+];
+
+// His visible face/neck skin: narrow crescent on right side of his head
+var hisFaceSkin = arcPoly(258, 115, 54, 64, 0.22, -0.1, 1.6, 24);
+
+// Her visible face in profile (right portion, showing forehead to chin)
+var herFaceSkin = arcPoly(345, 205, 46, 54, 0.35, -1.1, 1.3, 24);
+
+// His right hand on her cheek/jaw
+var hisHandR = ell(372, 218, 18, 14, 0.3, 20);
+
+// His left hand on top of her head
+var hisHandL = ell(338, 180, 16, 12, 0.2, 20);
+
+// Her arm reaching up from dress to his neck
+var herArm = [
+  [295,155],[315,148],[335,162],[348,185],[355,215],[352,250],
+  [340,268],[325,262],[318,238],[310,210],[302,180]
+];
+
+// His hair: covers top/left/back of head, with green ivy wreath
+var hisHair = arcPoly(258, 115, 62, 72, 0.22, -3.4, 0.0, 30);
+
+// Her hair: flows from her head down and right
+var herHairFlow = [
+  [372,170],[398,178],[412,198],[420,225],[425,260],[422,300],
+  [416,340],[408,375],[398,405],[386,428],[375,440],
+  [362,432],[358,400],[362,365],[366,328],[370,290],
+  [374,255],[376,220],[375,195]
+];
+
+// Meadow region starts here
+var meadowTop = 652;
+
+// Flower definitions for her dress (larger, more flowers, matching reference)
+var dressFlowers = [
+  // Collar area: small green/teal + blue dots
+  {cx:380,cy:258,r:12,colors:['#5B8C5B','#3D7A3D','#2980B9']},
+  {cx:410,cy:265,r:10,colors:['#2980B9','#6C5CE7','#3498DB']},
+  {cx:440,cy:272,r:8,colors:['#FFFFFF','#E8DCC8','#F0E6D4']},
+  // Upper middle: red/orange cluster
+  {cx:420,cy:320,r:28,colors:['#E74C3C','#D35400','#FF4500','#E67E22','#FF6B6B']},
+  // Gold squares area
+  {cx:368,cy:340,r:16,colors:['#D4AF37','#C5A228','#B8941F','#DAB94E']},
+  {cx:390,cy:360,r:12,colors:['#D4AF37','#C5A228']},
+  // Blue patches
+  {cx:460,cy:350,r:14,colors:['#2980B9','#3498DB','#0984E3']},
+  {cx:345,cy:380,r:12,colors:['#2980B9','#6C5CE7']},
+  // Pink/magenta flowers middle
+  {cx:440,cy:400,r:20,colors:['#E84393','#D63384','#FD79A8','#C44DAE']},
+  {cx:375,cy:410,r:15,colors:['#D4AF37','#C5A228','#B8941F']},
+  // Large teal/green area with pink concentric circles
+  {cx:390,cy:460,r:35,colors:['#1ABC9C','#00B894','#2ECC71','#E84393','#D63384','#9B59B6']},
+  // More pink/purple flowers
+  {cx:445,cy:480,r:18,colors:['#9B59B6','#8E44AD','#A29BFE','#E84393']},
+  {cx:350,cy:500,r:20,colors:['#E84393','#C44DAE','#9B59B6','#FD79A8']},
+  // Blue cluster lower area
+  {cx:420,cy:530,r:16,colors:['#2980B9','#0984E3','#6C5CE7']},
+  {cx:460,cy:510,r:12,colors:['#2980B9','#3498DB']},
+  // Lower dress: more scattered
+  {cx:380,cy:555,r:18,colors:['#E74C3C','#D35400','#FF6B6B']},
+  {cx:440,cy:570,r:14,colors:['#1ABC9C','#00B894','#E84393']},
+  {cx:360,cy:580,r:12,colors:['#D4AF37','#B8941F']},
+  {cx:410,cy:600,r:16,colors:['#9B59B6','#E84393','#A29BFE']},
+  {cx:350,cy:620,r:14,colors:['#2980B9','#6C5CE7']},
+  {cx:460,cy:600,r:10,colors:['#E74C3C','#D35400']},
+  {cx:430,cy:630,r:12,colors:['#E84393','#D63384']}
+];
+
+// Spiral centers for gold swirl area (right side of mandorla)
+var spiralCenters = [
+  {cx:505,cy:380,r:28},{cx:525,cy:430,r:24},{cx:510,cy:480,r:26},
+  {cx:490,cy:530,r:22},{cx:468,cy:570,r:20},{cx:520,cy:360,r:18},
+  {cx:535,cy:400,r:16},{cx:498,cy:445,r:18},{cx:475,cy:505,r:15},
+  {cx:510,cy:550,r:18},{cx:488,cy:600,r:16},{cx:455,cy:620,r:14},
+  {cx:530,cy:340,r:14},{cx:498,cy:410,r:12}
+];
+
+// Curl swirl centers for bottom-left of mandorla
+var curlCenters = [
+  {cx:142,cy:530,r:28},{cx:120,cy:480,r:22},{cx:165,cy:575,r:24},
+  {cx:135,cy:445,r:18},{cx:185,cy:610,r:20},{cx:110,cy:555,r:16},
+  {cx:155,cy:500,r:14},{cx:100,cy:510,r:18},{cx:175,cy:555,r:12}
+];
+
+// Robe block columns (for rectangular pattern)
+var robeBlockCols = [];
+(function(){
+  sd(42);
+  var left = 62, right = 342, top = 158, bot = 650;
+  var colW = 18;
+  for(var x = left; x < right; x += colW){
+    var col = {x:x, w:colW, blocks:[]};
+    var y = top;
+    while(y < bot){
+      var h = 20 + Math.floor(rn()*40);
+      if(y + h > bot) h = bot - y;
+      var pick = rn();
+      var color;
+      if(pick < 0.28) color = 'black';
+      else if(pick < 0.48) color = 'white';
+      else if(pick < 0.68) color = 'gold';
+      else if(pick < 0.82) color = 'grey';
+      else color = 'darkgold';
+      col.blocks.push({y:y, h:h, color:color});
+      y += h;
+    }
+    robeBlockCols.push(col);
+  }
+})();
+
+var CELL = 3;
+var completedSteps = [];
+var totalSteps = 7;
+
+// ==== STEP FUNCTIONS ====
+
+function step1_background(instant){
+  sd(100);
+  var glyphs = ['\u00B7','.','+','\u2022','\u2666','\u2591','\u2592'];
+  var darks = ['#5E4C32','#4D3D28','#6B5838','#3E3020','#574A35','#4A3E2C','#665540'];
+  var items = [];
+  for(var y=0; y<PH; y+=CELL){
+    for(var x=0; x<PW; x+=CELL){
+      var gi = Math.floor(rn()*glyphs.length);
+      var ci = Math.floor(rn()*darks.length);
+      var alpha = 0.6 + rn()*0.35;
+      items.push({x:x,y:y,ch:glyphs[gi],c:darks[ci],a:alpha,s:CELL+1});
+    }
+  }
+  var idx=0;
+  function draw(){
+    var end = instant ? items.length : Math.min(idx+600, items.length);
+    ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(;idx<end;idx++){
+      var it=items[idx];
+      ctx.font=it.s+'px serif'; ctx.fillStyle=it.c; ctx.globalAlpha=it.a;
+      ctx.fillText(it.ch, it.x+CELL/2, it.y+CELL/2);
+    }
+    ctx.globalAlpha=1; return idx>=items.length;
+  }
+  return draw;
+}
+
+function step2_mandorla(instant){
+  sd(200);
+  var glyphs = ['\u2605','\u2736','\u2733','\u2726','\u00B0','\u25C6','\u2666','+','\u2727'];
+  var golds = ['#D4AF37','#C5A228','#E6C74C','#DAB94E','#F0D060','#B8941F','#CBAA30','#E0C050'];
+  var items = [];
+  for(var y=25; y<665; y+=CELL){
+    for(var x=55; x<545; x+=CELL){
+      if(!pip(x,y,mandorla)) continue;
+      var gi = Math.floor(rn()*glyphs.length);
+      var ci = Math.floor(rn()*golds.length);
+      var shimmer = Math.sin(x*0.05)*0.1 + Math.cos(y*0.04)*0.1;
+      var alpha = 0.55 + rn()*0.35 + shimmer;
+      items.push({x:x,y:y,ch:glyphs[gi],c:golds[ci],a:Math.min(1,Math.max(0.3,alpha)),s:CELL+1});
+    }
+  }
+  // Gold swirl/spiral patterns on the right side
+  for(var si=0; si<spiralCenters.length; si++){
+    var sp = spiralCenters[si];
+    for(var ring=2; ring<sp.r; ring+=3){
+      var npts = Math.max(8, Math.floor(ring*2.5));
+      for(var i=0; i<npts; i++){
+        var a = i/npts*Math.PI*2 + ring*0.5;
+        var px = sp.cx + Math.cos(a)*ring;
+        var py = sp.cy + Math.sin(a)*ring;
+        if(pip(px,py,mandorla)){
+          var gc = ['@','O','\u25CB','\u25CE','\u2299','\u25C9'];
+          items.push({x:px,y:py,ch:gc[Math.floor(rn()*gc.length)],
+            c:golds[Math.floor(rn()*golds.length)],a:0.55+rn()*0.4,s:3+rn()*4});
+        }
+      }
+    }
+  }
+  // Gold curl swirls at bottom left
+  for(var ci2=0; ci2<curlCenters.length; ci2++){
+    var cc = curlCenters[ci2];
+    for(var ring=2; ring<cc.r; ring+=3){
+      var npts = Math.max(8, Math.floor(ring*2.5));
+      for(var i=0; i<npts; i++){
+        var a = i/npts*Math.PI*2 + ring*0.6;
+        var px = cc.cx + Math.cos(a)*ring;
+        var py = cc.cy + Math.sin(a)*ring;
+        if(pip(px,py,mandorla)){
+          items.push({x:px,y:py,ch:'@',c:golds[Math.floor(rn()*golds.length)],a:0.5+rn()*0.35,s:3+rn()*3});
+        }
+      }
+    }
+  }
+  var idx=0;
+  function draw(){
+    var end = instant ? items.length : Math.min(idx+400, items.length);
+    ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(;idx<end;idx++){
+      var it=items[idx];
+      ctx.font=it.s+'px serif'; ctx.fillStyle=it.c; ctx.globalAlpha=it.a;
+      ctx.fillText(it.ch, it.x+CELL/2, it.y+CELL/2);
+    }
+    ctx.globalAlpha=1; return idx>=items.length;
+  }
+  return draw;
+}
+
+function step3_hisRobe(instant){
+  sd(300);
+  var blockGlyphs = ['\u2588','\u2593','\u2592','\u25AE','\u25A0','\u2586'];
+  var blacks = ['#1A1A1A','#111111','#222222','#191919','#0D0D0D'];
+  var whites = ['#F5F5F0','#EEE8D5','#FDF6E3','#E8E4DC','#DDD8CC'];
+  var golds = ['#C5A228','#D4AF37','#B8941F','#CBAA30'];
+  var greys = ['#888880','#999990','#777770','#AAAAAA'];
+  var darkgolds = ['#8B7355','#7A6545','#6B5838','#9B8565'];
+  var colorMap = {black:blacks, white:whites, gold:golds, grey:greys, darkgold:darkgolds};
+  var items = [];
+  for(var y=155; y<655; y+=CELL){
+    for(var x=62; x<345; x+=CELL){
+      if(!pip(x,y,hisRobe)) continue;
+      // Determine which block column and row this falls in
+      var blockColor = 'gold';
+      for(var ci=0; ci<robeBlockCols.length; ci++){
+        var col = robeBlockCols[ci];
+        if(x >= col.x && x < col.x + col.w){
+          for(var bi=0; bi<col.blocks.length; bi++){
+            var b = col.blocks[bi];
+            if(y >= b.y && y < b.y + b.h){
+              blockColor = b.color;
+              break;
+            }
+          }
+          break;
+        }
+      }
+      var colors = colorMap[blockColor] || golds;
+      var ci2 = Math.floor(rn()*colors.length);
+      var gi = Math.floor(rn()*blockGlyphs.length);
+      var alpha = blockColor === 'black' ? 0.95 : (blockColor === 'white' ? 0.92 : 0.88);
+      items.push({x:x,y:y,ch:blockGlyphs[gi],c:colors[ci2],a:alpha,s:CELL+1});
+    }
+  }
+  var idx=0;
+  function draw(){
+    var end = instant ? items.length : Math.min(idx+200, items.length);
+    ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(;idx<end;idx++){
+      var it=items[idx];
+      ctx.font='bold '+it.s+'px monospace'; ctx.fillStyle=it.c; ctx.globalAlpha=it.a;
+      ctx.fillText(it.ch, it.x+CELL/2, it.y+CELL/2);
+    }
+    ctx.globalAlpha=1; return idx>=items.length;
+  }
+  return draw;
+}
+
+function step4_herDress(instant){
+  sd(400);
+  var circleGlyphs = ['o','O','\u25CB','\u25CE','\u25CF','\u25C9','\u00B0','\u2299','\u25D0'];
+  var goldFill = ['#D4AF37','#C5A228','#B8941F','#DAB94E'];
+  var items = [];
+  for(var y=225; y<655; y+=CELL){
+    for(var x=290; x<520; x+=CELL){
+      if(!pip(x,y,herDress)) continue;
+      // Check if inside any flower
+      var inFlower = false;
+      var flowerColor = null;
+      var dist = Infinity;
+      for(var fi=0; fi<dressFlowers.length; fi++){
+        var f = dressFlowers[fi];
+        var dx = x - f.cx, dy = y - f.cy;
+        var d = Math.sqrt(dx*dx+dy*dy);
+        if(d < f.r){
+          inFlower = true;
+          var ring = d / f.r;
+          var ci = Math.floor(ring * f.colors.length) % f.colors.length;
+          flowerColor = f.colors[ci];
+          dist = d;
+          break;
+        }
+      }
+      var ch, color, alpha, sz;
+      if(inFlower){
+        var gi = Math.floor(rn()*5);
+        ch = circleGlyphs[gi];
+        color = flowerColor;
+        alpha = 0.9 + rn()*0.1;
+        sz = CELL + 1 + rn()*2;
+      } else {
+        ch = circleGlyphs[Math.floor(rn()*circleGlyphs.length)];
+        color = goldFill[Math.floor(rn()*goldFill.length)];
+        alpha = 0.65 + rn()*0.25;
+        sz = CELL + 1;
+      }
+      items.push({x:x,y:y,ch:ch,c:color,a:alpha,s:sz});
+    }
+  }
+  var idx=0;
+  function draw(){
+    var end = instant ? items.length : Math.min(idx+200, items.length);
+    ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(;idx<end;idx++){
+      var it=items[idx];
+      ctx.font=it.s+'px serif'; ctx.fillStyle=it.c; ctx.globalAlpha=it.a;
+      ctx.fillText(it.ch, it.x+CELL/2, it.y+CELL/2);
+    }
+    ctx.globalAlpha=1; return idx>=items.length;
+  }
+  return draw;
+}
+
+function step5_skinAndFaces(instant){
+  sd(500);
+  var skinTones = ['#F4C5A0','#E8B08A','#F0D0B0','#DBA87A','#F5D5B5','#EDCBA8'];
+  var rosyCheek = ['#E8A090','#DFA098','#D4968C'];
+  var skinChars = ['\u2593','\u2592','\u00B7',',','.'];
+  var items = [];
+  // Her face (right portion showing profile: forehead, eye, cheek, nose, lips, chin)
+  for(var y=155; y<268; y+=CELL){
+    for(var x=322; x<405; x+=CELL){
+      if(!pip(x,y,herFaceSkin)) continue;
+      var isRosy = (x > 362 && y > 198 && y < 238);
+      var c = isRosy ? rosyCheek[Math.floor(rn()*rosyCheek.length)]
+                     : skinTones[Math.floor(rn()*skinTones.length)];
+      items.push({x:x,y:y,ch:skinChars[Math.floor(rn()*skinChars.length)],c:c,a:0.97,s:CELL+2});
+    }
+  }
+  // Her closed eye (dark curved line)
+  for(var ex=358; ex<380; ex+=2){
+    var ey = 200 + Math.sin((ex-358)/22*Math.PI)*1.5;
+    items.push({x:ex,y:ey,ch:'\u2500',c:'#3B2210',a:0.9,s:3});
+  }
+  // Her eyebrow
+  for(var ex=356; ex<382; ex+=2){
+    items.push({x:ex,y:193,ch:'\u2500',c:'#4A3015',a:0.55,s:2});
+  }
+  // Her nose (subtle profile line)
+  for(var ny=204; ny<222; ny+=2){
+    items.push({x:382,y:ny,ch:'|',c:'#DBA87A',a:0.45,s:2});
+  }
+  // Her lips
+  for(var lx=362; lx<380; lx+=2){
+    items.push({x:lx,y:228,ch:'\u223C',c:'#C0392B',a:0.8,s:3});
+  }
+  // His visible face (narrow crescent on right side of his head)
+  for(var y=85; y<160; y+=CELL){
+    for(var x=285; x<330; x+=CELL){
+      if(!pip(x,y,hisFaceSkin)) continue;
+      var headDist = Math.sqrt(Math.pow(x-258,2)*0.6+Math.pow(y-115,2));
+      if(headDist > 38 || x < 290 || y < 100) continue;
+      items.push({x:x,y:y,ch:skinChars[Math.floor(rn()*skinChars.length)],
+        c:skinTones[Math.floor(rn()*skinTones.length)],a:0.95,s:CELL+2});
+    }
+  }
+  // His right hand on her cheek
+  for(var y=205; y<240; y+=CELL){
+    for(var x=352; x<395; x+=CELL){
+      if(pip(x,y,hisHandR)){
+        items.push({x:x,y:y,ch:skinChars[Math.floor(rn()*skinChars.length)],
+          c:skinTones[Math.floor(rn()*skinTones.length)],a:0.96,s:CELL+2});
+      }
+    }
+  }
+  // His left hand on her head
+  for(var y=168; y<198; y+=CELL){
+    for(var x=320; x<358; x+=CELL){
+      if(pip(x,y,hisHandL)){
+        items.push({x:x,y:y,ch:skinChars[Math.floor(rn()*skinChars.length)],
+          c:skinTones[Math.floor(rn()*skinTones.length)],a:0.96,s:CELL+2});
+      }
+    }
+  }
+  // Her arm reaching up to his neck
+  for(var y=148; y<270; y+=CELL){
+    for(var x=292; x<360; x+=CELL){
+      if(pip(x,y,herArm)){
+        items.push({x:x,y:y,ch:skinChars[Math.floor(rn()*skinChars.length)],
+          c:skinTones[Math.floor(rn()*skinTones.length)],a:0.95,s:CELL+2});
+      }
+    }
+  }
+  // His neck
+  for(var y=148; y<175; y+=CELL){
+    for(var x=248; x<290; x+=CELL){
+      var nd = Math.abs(x-268);
+      if(nd < 16){
+        items.push({x:x,y:y,ch:'\u2593',c:skinTones[Math.floor(rn()*skinTones.length)],a:0.92,s:CELL+2});
+      }
+    }
+  }
+  var idx=0;
+  function draw(){
+    var end = instant ? items.length : Math.min(idx+80, items.length);
+    ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(;idx<end;idx++){
+      var it=items[idx];
+      ctx.font=it.s+'px monospace'; ctx.fillStyle=it.c; ctx.globalAlpha=it.a;
+      ctx.fillText(it.ch, it.x+CELL/2, it.y+CELL/2);
+    }
+    ctx.globalAlpha=1; return idx>=items.length;
+  }
+  return draw;
+}
+
+function step6_hairAndDetails(instant){
+  sd(600);
+  var darkHair = ['#1A0F06','#2C1A0E','#3B2210','#0D0805','#241508'];
+  var ivyGreen = ['#2D6A2D','#3A8C3A','#1E5E1E','#4A9E4A','#2F7A2F'];
+  var auburnHair = ['#8B5E3C','#A0724C','#6D4830','#7A5235','#9B6842'];
+  var goldHigh = ['#C5A228','#D4AF37','#B8941F','#DAB94E'];
+  var blueFlower = ['#3498DB','#2980B9','#6C5CE7','#A29BFE'];
+  var whiteFlower = ['#FFFFFF','#F0E6D4','#E8DCC8','#FFFAF0'];
+  var items = [];
+  // His dark hair with ivy wreath
+  for(var y=45; y<165; y+=CELL){
+    for(var x=195; x<325; x+=CELL){
+      if(!pip(x,y,hisHair)) continue;
+      var isIvy = rn() < 0.12;
+      if(isIvy){
+        items.push({x:x,y:y,ch:'\u2663',c:ivyGreen[Math.floor(rn()*ivyGreen.length)],a:0.85,s:CELL+2});
+      } else {
+        var ch = rn() < 0.5 ? '~' : '\u2248';
+        items.push({x:x,y:y,ch:ch,c:darkHair[Math.floor(rn()*darkHair.length)],a:0.95,s:CELL+2});
+      }
+    }
+  }
+  // Crown/wreath detail: more ivy leaves scattered around the top of his head
+  for(var a=-2.8; a<-0.2; a+=0.06){
+    var r = 64 + rn()*10;
+    var px = 258 + Math.cos(a)*r*Math.cos(0.22) - Math.sin(a)*r*1.1*Math.sin(0.22);
+    var py = 115 + Math.cos(a)*r*Math.sin(0.22) + Math.sin(a)*r*1.1*Math.cos(0.22);
+    if(rn()<0.45) items.push({x:px,y:py,ch:'\u2663',c:ivyGreen[Math.floor(rn()*ivyGreen.length)],a:0.9,s:4+rn()*3});
+  }
+  // Her hair: auburn with golden highlights flowing down
+  for(var y=160; y<445; y+=CELL){
+    for(var x=355; x<430; x+=CELL){
+      if(!pip(x,y,herHairFlow)) continue;
+      var isGold = rn() < 0.15;
+      var c = isGold ? goldHigh[Math.floor(rn()*goldHigh.length)]
+                     : auburnHair[Math.floor(rn()*auburnHair.length)];
+      items.push({x:x,y:y,ch:'~',c:c,a:0.85,s:CELL+1});
+    }
+  }
+  // Hair on top/left of her head (before it flows down)
+  for(var y=158; y<225; y+=CELL){
+    for(var x=320; x<380; x+=CELL){
+      if(!pip(x,y,herHead)) continue;
+      if(pip(x,y,herFaceSkin)) continue;
+      var c = rn()<0.2 ? goldHigh[Math.floor(rn()*goldHigh.length)]
+                       : auburnHair[Math.floor(rn()*auburnHair.length)];
+      items.push({x:x,y:y,ch:'~',c:c,a:0.85,s:CELL+1});
+    }
+  }
+  // Blue and white flowers in her hair
+  for(var fi=0; fi<18; fi++){
+    var fa = -1.5 + rn()*3.0;
+    var fr = 20 + rn()*40;
+    var fx = 380 + Math.cos(fa)*fr*(0.3+rn()*0.4);
+    var fy = 200 + fr*(0.8+rn()*0.4);
+    if(fy < 170 || fy > 380) continue;
+    var isBlue = rn() < 0.6;
+    items.push({x:fx,y:fy,
+      ch: isBlue ? '\u273F' : '*',
+      c: isBlue ? blueFlower[Math.floor(rn()*blueFlower.length)]
+                : whiteFlower[Math.floor(rn()*whiteFlower.length)],
+      a:0.9,s:4+rn()*3});
+  }
+  // Small decorative shapes near shoulders: blue dots, tiny flowers
+  var shoulderDeco = [{x:368,y:255},{x:375,y:262},{x:355,y:270},{x:380,y:275},
+    {x:362,y:280},{x:345,y:265},{x:390,y:270}];
+  for(var di=0; di<shoulderDeco.length; di++){
+    var d = shoulderDeco[di];
+    items.push({x:d.x,y:d.y,ch:'\u25CF',c:blueFlower[Math.floor(rn()*blueFlower.length)],a:0.8,s:4});
+  }
+  var idx=0;
+  function draw(){
+    var end = instant ? items.length : Math.min(idx+100, items.length);
+    ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(;idx<end;idx++){
+      var it=items[idx];
+      ctx.font=it.s+'px serif'; ctx.fillStyle=it.c; ctx.globalAlpha=it.a;
+      ctx.fillText(it.ch, it.x+CELL/2, it.y+CELL/2);
+    }
+    ctx.globalAlpha=1; return idx>=items.length;
+  }
+  return draw;
+}
+
+function step7_meadowAndShimmer(instant){
+  sd(700);
+  var flowers = ['\u273F','\u2740','*','\u2022','\u00B7','\u2663'];
+  var greens = ['#2D6A2D','#3A8C3A','#4A9E4A','#1E5E1E','#5AB05A'];
+  var pinks = ['#E84393','#FD79A8','#D63384','#F06C9F'];
+  var yellows = ['#FFD700','#F0C040','#E6B422','#FCC201'];
+  var blues = ['#6C5CE7','#A29BFE','#5F4FCF'];
+  var items = [];
+  for(var y=meadowTop; y<PH; y+=CELL){
+    for(var x=0; x<PW; x+=CELL){
+      var depth = (y - meadowTop) / (PH - meadowTop);
+      if(rn() < 0.55 + depth*0.35){
+        var isFlower = rn() < 0.35;
+        var color;
+        if(isFlower){
+          var pick = rn();
+          if(pick<0.4) color = pinks[Math.floor(rn()*pinks.length)];
+          else if(pick<0.7) color = yellows[Math.floor(rn()*yellows.length)];
+          else color = blues[Math.floor(rn()*blues.length)];
+        } else {
+          color = greens[Math.floor(rn()*greens.length)];
+        }
+        var fi = isFlower ? Math.floor(rn()*3) : (3+Math.floor(rn()*3));
+        items.push({x:x,y:y,ch:flowers[fi],c:color,a:0.7+rn()*0.3,s:3+depth*4+rn()*2});
+      }
+    }
+  }
+  // Shimmer sparkles on gold areas
+  for(var i=0; i<250; i++){
+    var sx = 60 + rn()*480;
+    var sy = 40 + rn()*620;
+    if(!pip(sx,sy,mandorla)) continue;
+    if(pip(sx,sy,hisRobe)||pip(sx,sy,herDress)) continue;
+    items.push({x:sx,y:sy,ch:'\u2727',c:'#FFD700',a:0.3+rn()*0.5,s:3+rn()*5});
+  }
+  var idx=0;
+  function draw(){
+    var end = instant ? items.length : Math.min(idx+250, items.length);
+    ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(;idx<end;idx++){
+      var it=items[idx];
+      ctx.font=it.s+'px serif'; ctx.fillStyle=it.c; ctx.globalAlpha=it.a;
+      ctx.fillText(it.ch, it.x+CELL/2, it.y+CELL/2);
+    }
+    ctx.globalAlpha=1; return idx>=items.length;
+  }
+  return draw;
+}
+
+var stepFunctions = [step1_background,step2_mandorla,step3_hisRobe,step4_herDress,step5_skinAndFaces,step6_hairAndDetails,step7_meadowAndShimmer];
+var stepNames = ['gold background','golden mandorla and swirls','his robe of rectangles','her dress of circles','faces, hands, and skin','hair and botanical details','flower meadow and shimmer'];
+
+// ---- Code Panel Typewriter ----
+function getSourceOf(fn){
+  var src = fn.toString();
+  var lines = src.split('\n');
+  var minI = Infinity;
+  for(var i=1;i<lines.length;i++){
+    if(!lines[i].trim()) continue;
+    var m=lines[i].match(/^(\s*)/);
+    if(m&&m[1].length<minI) minI=m[1].length;
+  }
+  if(minI<Infinity&&minI>0) lines=lines.map(function(l,i){return i===0?l:l.substring(Math.min(minI,l.length));});
+  return lines.join('\n');
+}
+
+var typeTimer=0;
+function typeCode(src,stepNum,cb){
+  stepLabel.textContent='Step '+stepNum+' of '+totalSteps+': '+stepNames[stepNum-1];
+  codeOutput.textContent='';
+  var idx=0;
+  var speed=Math.max(1,Math.floor(2000/src.length));
+  var chunkSize=Math.max(1,Math.ceil(src.length/600));
+  function typeNext(){
+    if(idx<src.length){
+      var end=Math.min(idx+chunkSize,src.length);
+      codeOutput.textContent+=src.substring(idx,end);
+      idx=end;
+      codeScroll.scrollTop=codeScroll.scrollHeight;
+      typeTimer=setTimeout(typeNext,speed);
+    } else { if(cb) cb(); }
+  }
+  typeNext();
+}
+
+function runStep(stepIdx,cb){
+  if(stepIdx>=stepFunctions.length){if(cb)cb();return;}
+  currentStepData={stepIdx:stepIdx};
+  completedSteps.push(stepIdx);
+  var fn=stepFunctions[stepIdx];
+  var src=getSourceOf(fn);
+  var batcher=fn(false);
+  var paintDone=false,typeDone=false;
+  function checkBoth(){if(paintDone&&typeDone)setTimeout(function(){runStep(stepIdx+1,cb);},300);}
+  typeCode(src,stepIdx+1,function(){typeDone=true;checkBoth();});
+  function animPaint(){var done=batcher();if(done){paintDone=true;checkBoth();}else requestAnimationFrame(animPaint);}
+  requestAnimationFrame(animPaint);
+}
+
+function runAllInstant(){
+  ctx.clearRect(0,0,PW,PH);
+  for(var i=0;i<stepFunctions.length;i++){var b=stepFunctions[i](true);while(!b()){}}
+}
+
+function replayToStep(){
+  ctx.clearRect(0,0,PW,PH);
+  for(var i=0;i<completedSteps.length;i++){var b=stepFunctions[completedSteps[i]](true);while(!b()){}}
+}
+
+function cacheCanvas(){
+  offscreenCache=document.createElement('canvas');
+  offscreenCache.width=canvas.width;
+  offscreenCache.height=canvas.height;
+  offscreenCache.getContext('2d').drawImage(canvas,0,0);
+}
+
+function startShimmer(){
+  var glyphs=['\u2727','\u2728','\u00B7','\u2605'];
+  var golds=['#FFD700','#F5E06C','#FFF1A0','#F0D860'];
+  var cx=PW/2,cy=PH*0.42;
+  var rx=PW*0.30,ry=PH*0.33;
+  var particles=[];
+  for(var i=0;i<30;i++){
+    particles.push({ang:rn()*Math.PI*2,dist:0.3+rn()*0.7,phase:rn()*Math.PI*2,
+      speed:0.005+rn()*0.01,size:3+rn()*5,gi:Math.floor(rn()*glyphs.length),
+      ci:Math.floor(rn()*golds.length)});
+  }
+  var t=0;
+  function frame(){
+    if(offscreenCache){
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(offscreenCache,0,0);
+      ctx.setTransform(dpr*scale,0,0,dpr*scale,0,0);
+    } else {
+      runAllInstant();
+    }
+    ctx.textBaseline='middle';ctx.textAlign='center';
+    for(var i=0;i<particles.length;i++){
+      var p=particles[i];
+      var alpha=0.2+0.4*Math.sin(t*p.speed*60+p.phase);
+      if(alpha<0.05) continue;
+      var x=cx+Math.cos(p.ang+t*p.speed)*rx*p.dist;
+      var y=cy+Math.sin(p.ang+t*p.speed)*ry*p.dist;
+      ctx.font=p.size+'px serif';ctx.fillStyle=golds[p.ci];ctx.globalAlpha=alpha;
+      ctx.fillText(glyphs[p.gi],x,y);
+    }
+    ctx.globalAlpha=1;t++;
+    shimmerRAF=requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+var started=false;
+function beginExperience(){
+  if(started) return;
+  started=true;
+  overlay.classList.add('fade-out');
+  setTimeout(function(){overlay.style.display='none';},700);
+  tryPlayMusic();
+  runStep(0,function(){
+    paintingDone=true;
+    stepLabel.textContent='Complete. 7 of 7 steps painted with code.';
+    cacheCanvas();
+    startShimmer();
+  });
+}
+overlay.addEventListener('click',beginExperience);
+overlay.addEventListener('touchend',function(e){e.preventDefault();beginExperience();});
+
+})();
+</script>
+</body>
+</html>
